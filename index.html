@@ -1018,6 +1018,27 @@
             outline: none;
             box-shadow: 0 0 0 2px var(--accent-dim);
         }
+
+        /* ── Usage Panel ───────────────────────────── */
+        .usage-cards { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); }
+        .usage-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: var(--sp-3); }
+        .usage-card-title { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-muted); font-weight: 600; margin-bottom: var(--sp-2); }
+        .usage-big { font-size: 24px; font-weight: 700; color: var(--text); line-height: 1.2; }
+        .usage-sub { font-size: var(--text-sm); color: var(--text-muted); margin-top: 2px; }
+        .usage-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; font-size: var(--text-sm); }
+        .usage-row + .usage-row { border-top: 1px solid var(--border-subtle); }
+        .usage-row .label { color: var(--text-secondary); }
+        .usage-row .value { color: var(--text); font-weight: 600; font-family: var(--font-mono); font-size: var(--text-xs); }
+        .usage-bar-track { flex: 1; height: 6px; background: var(--bg-elevated); border-radius: 3px; overflow: hidden; }
+        .usage-bar-fill { height: 100%; border-radius: 3px; transition: width var(--transition-slow); }
+        .usage-bar-row { display: flex; align-items: center; gap: var(--sp-2); padding: 3px 0; font-size: var(--text-xs); }
+        .usage-bar-label { color: var(--text-muted); min-width: 24px; text-align: right; }
+        .usage-bar-value { color: var(--text-secondary); min-width: 40px; font-family: var(--font-mono); }
+        .usage-chart { display: flex; align-items: flex-end; gap: 2px; height: 60px; padding-top: var(--sp-2); }
+        .usage-chart-bar { flex: 1; min-width: 3px; background: var(--accent); border-radius: 2px 2px 0 0; opacity: 0.6; transition: opacity var(--transition-fast); cursor: default; position: relative; }
+        .usage-chart-bar:hover { opacity: 1; }
+        .usage-chart-bar.today { background: var(--green); opacity: 0.8; }
+        .usage-chart-bar[title]:hover::after { content: attr(title); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: var(--bg-elevated); color: var(--text); font-size: var(--text-xs); padding: 2px 6px; border-radius: var(--radius-xs); white-space: nowrap; z-index: 10; pointer-events: none; border: 1px solid var(--border); }
     </style>
 </head>
 <body>
@@ -1028,6 +1049,9 @@
             </div>
             <div class="activity-icon" id="actCommands" onclick="setPanel('commands')" title="Commandes">
                 <svg viewBox="0 0 24 24"><path d="M7 8l4 4-4 4" /><line x1="13" y1="16" x2="19" y2="16" /></svg>
+            </div>
+            <div class="activity-icon" id="actUsage" onclick="setPanel('usage')" title="Usage">
+                <svg viewBox="0 0 24 24"><path d="M18 20V10" /><path d="M12 20V4" /><path d="M6 20v-6" /></svg>
             </div>
             <div class="activity-spacer"></div>
             <div class="activity-icon" onclick="toggleTheme()" id="themeBtn" title="Changer le theme">
@@ -1081,6 +1105,16 @@
                     <input type="text" class="sidebar-search" id="cmdSearchInput" placeholder="Rechercher une commande...">
                 </div>
                 <div class="sidebar-scroll" id="cmdList"></div>
+            </div>
+
+            <!-- Usage panel -->
+            <div class="sidebar-view" id="panelUsage">
+                <div class="sidebar-header">
+                    <div class="sidebar-title">Usage Claude Code</div>
+                </div>
+                <div class="sidebar-scroll" id="usageContent">
+                    <div class="loading"><div class="spinner"></div></div>
+                </div>
             </div>
         </div>
 
@@ -1176,6 +1210,7 @@
             if (panel) panel.classList.add('active');
             if (icon) icon.classList.add('active');
             if (name === 'commands') renderCommands();
+            if (name === 'usage') loadUsage();
         }
 
         // ── Commands data ──
@@ -1975,6 +2010,95 @@
                 e.preventDefault();document.getElementById('searchInput').focus();
             }
         });
+
+        // ── Usage panel ──
+        let usageCache = null;
+        async function loadUsage() {
+            const el = document.getElementById('usageContent');
+            if (!usageCache) el.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+            try {
+                const res = await fetch('/usage-data.json?t=' + Date.now());
+                if (res.ok) { usageCache = await res.json(); renderUsage(usageCache); }
+            } catch(e) { el.innerHTML = '<div class="empty-state">Erreur de chargement</div>'; }
+        }
+        function fmtNum(n) { return n != null ? n.toLocaleString('fr-FR') : '—'; }
+        function fmtTokens(n) { if (!n) return '0'; if (n >= 1e9) return (n/1e9).toFixed(1)+'B'; if (n >= 1e6) return (n/1e6).toFixed(1)+'M'; if (n >= 1e3) return (n/1e3).toFixed(1)+'k'; return n.toString(); }
+
+        function renderUsage(data) {
+            const el = document.getElementById('usageContent');
+            const daily = data.dailyActivity || [];
+            const today = new Date().toISOString().slice(0,10);
+            const todayData = daily.find(d => d.date === today);
+            const last30 = daily.slice(-30);
+            const maxMsgs = Math.max(1, ...last30.map(d => d.messageCount));
+            const last7 = daily.filter(d => { const diff = (new Date(today) - new Date(d.date)) / 86400000; return diff >= 0 && diff < 7; });
+            const weekMsgs = last7.reduce((s,d)=>s+d.messageCount,0);
+            const weekSessions = last7.reduce((s,d)=>s+d.sessionCount,0);
+            const weekTools = last7.reduce((s,d)=>s+d.toolCallCount,0);
+            const models = data.modelUsage || {};
+            const modelNames = {'claude-opus-4-5-20251101':'Opus 4.5','claude-sonnet-4-5-20250929':'Sonnet 4.5','claude-opus-4-6':'Opus 4.6'};
+            let html = '<div class="usage-cards">';
+
+            // Live quotas
+            const quotas = data.quotas || [];
+            if (quotas.length) {
+                html += `<div class="usage-card"><div class="usage-card-title">Quotas Live</div>`;
+                quotas.forEach(q => {
+                    const pct = q.percent || 0;
+                    const color = pct > 80 ? 'var(--red)' : pct > 50 ? 'var(--orange)' : 'var(--green)';
+                    html += `<div style="margin-bottom:var(--sp-3)">
+                        <div style="display:flex;justify-content:space-between;font-size:var(--text-sm);margin-bottom:4px">
+                            <span style="color:var(--text-secondary)">${q.label}</span>
+                            <span style="color:var(--text);font-weight:600">${pct}%</span>
+                        </div>
+                        <div class="usage-bar-track" style="height:8px"><div class="usage-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+                        ${q.resets ? `<div style="font-size:var(--text-xs);color:var(--text-muted);margin-top:2px">Resets ${q.resets}</div>` : ''}
+                    </div>`;
+                });
+                if (data.quotasFetchedAt) html += `<div style="font-size:var(--text-xs);color:var(--text-muted)">MAJ ${data.quotasFetchedAt.slice(11,16)}</div>`;
+                html += `</div>`;
+            }
+
+            // Today
+            html += `<div class="usage-card"><div class="usage-card-title">Aujourd'hui</div>
+                <div class="usage-big">${todayData?fmtNum(todayData.messageCount):'0'} <span style="font-size:var(--text-sm);color:var(--text-muted);font-weight:400">messages</span></div>
+                <div class="usage-sub">${todayData?todayData.sessionCount:0} sessions &middot; ${todayData?fmtNum(todayData.toolCallCount):0} outils</div></div>`;
+
+            // Week
+            html += `<div class="usage-card"><div class="usage-card-title">7 derniers jours</div>
+                <div class="usage-row"><span class="label">Sessions</span><span class="value">${fmtNum(weekSessions)}</span></div>
+                <div class="usage-row"><span class="label">Messages</span><span class="value">${fmtNum(weekMsgs)}</span></div>
+                <div class="usage-row"><span class="label">Appels outils</span><span class="value">${fmtNum(weekTools)}</span></div></div>`;
+
+            // Chart 30 days
+            html += `<div class="usage-card"><div class="usage-card-title">Activite (30 jours)</div><div class="usage-chart">`;
+            last30.forEach(d => {
+                const h = Math.max(2,(d.messageCount/maxMsgs)*60);
+                html += `<div class="usage-chart-bar${d.date===today?' today':''}" style="height:${h}px" title="${d.date.slice(5)}: ${d.messageCount} msgs, ${d.sessionCount} sess"></div>`;
+            });
+            html += `</div></div>`;
+
+            // Models
+            if (Object.keys(models).length) {
+                html += `<div class="usage-card"><div class="usage-card-title">Tokens par modele</div>`;
+                const totalAll = Object.values(models).reduce((s,m)=>s+(m.cacheReadInputTokens||0)+(m.inputTokens||0)+(m.outputTokens||0),0);
+                for (const [mid,m] of Object.entries(models)) {
+                    const name = modelNames[mid]||mid.split('-').slice(1,3).join(' ');
+                    const total = (m.cacheReadInputTokens||0)+(m.inputTokens||0)+(m.outputTokens||0);
+                    const pct = totalAll?(total/totalAll*100):0;
+                    html += `<div class="usage-bar-row"><span class="usage-bar-label" style="min-width:60px">${name}</span><div class="usage-bar-track"><div class="usage-bar-fill" style="width:${pct}%;background:var(--accent)"></div></div><span class="usage-bar-value">${fmtTokens(total)}</span></div>`;
+                }
+                html += `</div>`;
+            }
+
+            // Total
+            html += `<div class="usage-card"><div class="usage-card-title">Total (depuis ${data.firstSessionDate?data.firstSessionDate.slice(0,10):'—'})</div>
+                <div class="usage-row"><span class="label">Sessions</span><span class="value">${fmtNum(data.totalSessions)}</span></div>
+                <div class="usage-row"><span class="label">Messages</span><span class="value">${fmtNum(data.totalMessages)}</span></div></div>`;
+
+            html += '</div>';
+            el.innerHTML = html;
+        }
 
         // Restore saved layout
         const savedLayout = localStorage.getItem('cs-layout');
