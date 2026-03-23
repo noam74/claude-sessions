@@ -5,7 +5,7 @@ import sys
 
 REPO_URL = "https://github.com/nicolas-sage38/claude-sessions.git"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(BASE_DIR)  # Desktop/Outils (git root)
+REPO_ROOT = BASE_DIR  # git root = claude-sessions/
 
 
 def run(cmd, cwd=None):
@@ -33,8 +33,8 @@ def update():
         print("[update] Already up to date")
         return False
 
-    # Check for local modifications in claude-sessions/
-    code, diff_out, _ = run(["git", "diff", "--name-only", "--", "claude-sessions/"])
+    # Check for local modifications
+    code, diff_out, _ = run(["git", "diff", "--name-only"])
     if diff_out:
         print(f"[update] Local changes detected, skipping auto-update:\n{diff_out}")
         return False
