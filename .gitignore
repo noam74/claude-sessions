@@ -1,0 +1,7 @@
+sessions-data.json
+usage-data.json
+debug-api.log
+fetch-debug.txt
+__pycache__/
+*.pyc
+latest
