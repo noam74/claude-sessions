@@ -1462,6 +1462,19 @@
         document.getElementById('projectSelect').addEventListener('change', ()=>{currentProject=document.getElementById('projectSelect').value||null;renderSessions();});
         document.getElementById('cmdSearchInput').addEventListener('input', debounce(()=>renderCommands(), 200));
 
+        // ── Notification ──
+        function notifySessionDone(label) {
+            if (document.hasFocus()) return
+            if (Notification.permission === 'granted') {
+                new Notification('Claude Sessions', { body: `Session terminee : ${label.replace('(x) ', '')}`, icon: 'favicon.png' })
+            } else if (Notification.permission !== 'denied') {
+                Notification.requestPermission().then(p => {
+                    if (p === 'granted') new Notification('Claude Sessions', { body: `Session terminee : ${label.replace('(x) ', '')}`, icon: 'favicon.png' })
+                })
+            }
+        }
+        if (Notification.permission === 'default') Notification.requestPermission()
+
         // ── Terminal ──
         const TERM_THEMES = {
             dark: {
@@ -1648,7 +1661,7 @@
             const ws=new WebSocket(wsUrl); tabObj.ws=ws;
             ws.onopen=()=>{fitAddon.fit();ws.send(JSON.stringify({cols:term.cols,rows:term.rows}));if(tabObj.id===activeTabId)term.focus();};
             ws.onmessage=e=>{term.write(e.data);term.scrollToBottom();if(tabObj.id!==activeTabId&&!tabObj._hasActivity){tabObj._hasActivity=true;renderTabs();}};
-            ws.onclose=()=>{tabObj.ws=null;if(!tabObj.label.startsWith('(x) ')){tabObj.label='(x) '+tabObj.label;if(tabObj.headerEl)tabObj.headerEl.querySelector('.pane-label').textContent=tabObj.label;renderTabs();}};
+            ws.onclose=()=>{tabObj.ws=null;if(!tabObj.label.startsWith('(x) ')){tabObj.label='(x) '+tabObj.label;if(tabObj.headerEl)tabObj.headerEl.querySelector('.pane-label').textContent=tabObj.label;renderTabs();notifySessionDone(tabObj.label);}};
             ws.onerror=()=>term.write('\r\n\x1b[31mErreur WebSocket\x1b[0m\r\n');
 
             termTabs.push(tabObj);
@@ -1700,7 +1713,7 @@
             const ws=new WebSocket(url); t.ws=ws;
             ws.onopen=()=>{t.fitAddon.fit();ws.send(JSON.stringify({cols:t.term.cols,rows:t.term.rows}));if(t.id===activeTabId)t.term.focus();};
             ws.onmessage=e=>{t.term.write(e.data);t.term.scrollToBottom();};
-            ws.onclose=()=>{t.ws=null;t.label='(x) '+t.label;renderTabs();};
+            ws.onclose=()=>{t.ws=null;t.label='(x) '+t.label;renderTabs();notifySessionDone(t.label);};
             ws.onerror=()=>t.term.write('\r\n\x1b[31mErreur WebSocket\x1b[0m\r\n');
         });
 
