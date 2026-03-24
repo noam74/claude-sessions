@@ -179,6 +179,30 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self._json_response({"error": str(e)})
             return
 
+        if self.path.startswith("/usage-data.json"):
+            usage_file = os.path.join(BASE_DIR, "usage-data.json")
+            stale = not os.path.exists(usage_file) or (time.time() - os.path.getmtime(usage_file)) > 300
+            if stale:
+                try:
+                    subprocess.run(
+                        ["python", os.path.join(BASE_DIR, "fetch-usage.py"), "fast"],
+                        cwd=BASE_DIR, timeout=30
+                    )
+                except Exception:
+                    pass
+            if os.path.exists(usage_file):
+                with open(usage_file, "rb") as f:
+                    body = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-cache")
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self._json_response({"quotas": [], "dailyActivity": []})
+            return
+
         if self.path == "/api/favorites":
             favs = []
             if os.path.exists(FAVORITES_FILE):
